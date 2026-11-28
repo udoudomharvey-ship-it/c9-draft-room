@@ -1,0 +1,14 @@
+# Hackathon data is licensed: never commit it or anything derived from it
+stl-hackathon-2026-grid-starter/
+*.zst
+*.jsonl
+*.parquet
+*.sqlite
+*.duckdb
+node_modules/
+.next/
+.venv/
+__pycache__/
+*.pyc
+.env
+backend/data/
