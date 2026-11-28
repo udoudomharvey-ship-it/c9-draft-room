@@ -27,7 +27,11 @@ def player_pools(con: Con, team: str) -> List[Dict[str, Any]]:
     for p, c, g, w, k, d, a in rows:
         pools[p]["games"] += g
         pools[p]["pool"].append({"champion": c, "games": g, "wins": int(w), "win_rate": round(w / g * 100, 1), "kda": round((k + a) / max(d, 1), 2)})
-    return sorted(pools.values(), key=lambda x: ROLES.index(x["role"]))
+    best = {}  # substitutes and past players are noise for scouting: keep the player with most games per role
+    for pl in pools.values():
+        if pl["role"] not in best or pl["games"] > best[pl["role"]]["games"]:
+            best[pl["role"]] = pl
+    return [best[r] for r in ROLES if r in best]
 
 
 def macro_context(con: Con, team: str) -> Dict[str, Any]:

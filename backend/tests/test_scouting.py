@@ -42,3 +42,13 @@ def test_how_to_win_flags_locked(con):
 def test_analyze_bounds():
     r = analysis.analyze(["Jinx", "Orianna"], ["Rell"])
     assert abs(r["win_rate_delta"]) <= 15 and 35 <= r["predicted_win_rate"] <= 65
+
+
+def test_player_pools_keeps_one_starter_per_role():
+    import duckdb
+    c = duckdb.connect(":memory:")
+    c.execute("CREATE TABLE picks(game_id VARCHAR, team VARCHAR, side VARCHAR, player VARCHAR, champion VARCHAR, role VARCHAR, smite BOOLEAN, kills INT, deaths INT, assists INT, win BOOLEAN, pid VARCHAR)")
+    rows = [(f"g{i}", "X", "blue", "Starter", "Jax", "Top", False, 1, 1, 1, True, "p1") for i in range(5)]
+    rows.append(("g9", "X", "blue", "Sub", "Ornn", "Top", False, 1, 1, 1, False, "p2"))
+    c.executemany("INSERT INTO picks VALUES (?,?,?,?,?,?,?,?,?,?,?,?)", rows)
+    assert [p["player"] for p in scouting.player_pools(c, "X")] == ["Starter"]

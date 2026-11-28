@@ -1,6 +1,6 @@
 "use client";
 import { ReactNode, useEffect, useState } from "react";
-import { Analysis, Callout, Champ, Scout, analyze, getChamps, getHowToWin, getScout, getTeams } from "../lib/api";
+import { Analysis, Callout, Champ, Player, Scout, analyze, getChamps, getHowToWin, getScout, getTeams } from "../lib/api";
 import { DraftState, PHASES, Side, currentStep, isDraftComplete, isSeriesOver, unavailable, viablePool, winsNeeded } from "../lib/draft";
 import { useDraft } from "../lib/store";
 
@@ -67,12 +67,13 @@ const pt = (r: number, deg: number): [number, number] => [r * Math.cos((deg * Ma
 const arc = (r: number, a0: number, a1: number) => { const [x0, y0] = pt(r, a0), [x1, y1] = pt(r, a1); return `M${x0} ${y0}A${r} ${r} 0 0 1 ${x1} ${y1}`; };
 
 /** The opponent's champion pools as living orbits. Fearless locks pull planets into the vault at the centre. */
+const topPool = (p: Player) => p.pool.slice(0, 8);
 type Hov = { role: string; champion: string; games: number; win_rate: number; kda: number };
 function Orrery({ scout, draft, ver, onPick }: { scout: Scout; draft: DraftState; ver: string; onPick: (c: string) => void }) {
   const [hov, setHov] = useState<Hov | null>(null);
   const step = currentStep(draft), used = unavailable(draft), over = isSeriesOver(draft);
-  const total = scout.pools.reduce((a, p) => a + p.pool.reduce((b, c) => b + c.games, 0), 0) || 1;
-  const left = scout.pools.reduce((a, p) => a + p.pool.filter((c) => !draft.locked.includes(c.champion)).reduce((b, c) => b + c.games, 0), 0);
+  const total = scout.pools.reduce((a, p) => a + topPool(p).reduce((b, c) => b + c.games, 0), 0) || 1;
+  const left = scout.pools.reduce((a, p) => a + topPool(p).filter((c) => !draft.locked.includes(c.champion)).reduce((b, c) => b + c.games, 0), 0);
   const pct = Math.round((left / total) * 100);
   const tone = pct > 60 ? "#E3B964" : pct > 30 ? "#F2994A" : "#F0506E";
   return (
@@ -100,10 +101,10 @@ function Orrery({ scout, draft, ver, onPick }: { scout: Scout; draft: DraftState
           const dur = 110 + i * 35, fwd = i % 2 === 0;
           return (
             <g key={pl.player} className="ring" style={{ animation: `${fwd ? "orbit" : "counter"} ${dur}s linear infinite` }}>
-              {pl.pool.map((c, k) => {
+              {topPool(pl).map((c, k) => {
                 const locked = draft.locked.includes(c.champion), off = used.has(c.champion);
                 const rad = locked ? 6 : Math.min(8 + c.games * 0.45, 17);
-                const [x, y] = locked ? pt(39, hash(c.champion) % 360) : pt(RING[i], 20 + i * 37 + (k * 360) / pl.pool.length);
+                const [x, y] = locked ? pt(39, hash(c.champion) % 360) : pt(RING[i], 20 + i * 37 + (k * 360) / topPool(pl).length);
                 const id = `pl-${i}-${k}`, can = !off && !over && !!step;
                 return (
                   <g key={`${pl.player}-${c.champion}`} onClick={() => can && onPick(c.champion)} opacity={off && !locked ? 0.4 : 1}
@@ -283,7 +284,7 @@ export default function Page() {
               <div key={pl.player} className="mb-2 flex items-center gap-2">
                 <span className="w-14 shrink-0 text-sm text-white/60">{pl.role}</span>
                 <div className="flex flex-wrap gap-1.5">
-                  {pl.pool.map((p) => (
+                  {topPool(pl).map((p) => (
                     <div key={p.champion} title={`${p.champion}: ${p.games} games, ${p.win_rate}% wins, ${p.kda} KDA`} className={`flex items-center gap-1 rounded bg-ink/60 pr-1.5 ${live.has(p.champion) ? "" : "opacity-35 line-through"}`}>
                       <Icon id={p.champion} ver={ver} size={26} />
                       <span className={`text-xs ${p.win_rate >= 55 ? "text-c9" : p.win_rate < 45 ? "text-rose" : "text-white/70"}`}>{Math.round(p.win_rate)}%</span>
