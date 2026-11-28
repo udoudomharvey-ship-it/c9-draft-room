@@ -4,6 +4,7 @@ import json
 import sys
 
 import duckdb
+import pytest
 
 from app import grid_loader
 from app.grid_loader import zstd
@@ -55,3 +56,63 @@ def test_loader_builds_expected_tables(tmp_path, monkeypatch):
     assert c.execute("select team, champion from bans").fetchall() == [("Beta", "Skarner")]
     assert dict(c.execute("select team, voidgrub_first from macro").fetchall()) == {"Alpha": True, "Beta": False}
     assert c.execute("select sum(n) from wards where team='Alpha'").fetchone()[0] == 1
+
+
+def test_loader_preserves_existing_database_when_feed_parsing_fails(tmp_path, monkeypatch):
+    repo = tmp_path / "repo"
+    _csv(repo / "lol" / "series.csv", [{"series_id": "S1", "teams": "Alpha vs Beta", "file": "lol/feed.zst"}])
+    _csv(repo / "meta" / "games.csv", [{"title": "lol", "game_id": "g-1", "series_id": "S1", "game_number": "1",
+                                         "winner_team_id": "1", "session_valid": "True", "team1_id": "1", "team1_name": "Alpha",
+                                         "team1_side": "blue", "team2_id": "2", "team2_name": "Beta"}])
+    rosters = [{"title": "lol", "participation_status": "active", "game_id": "g-1", "team_id": "1", "side": "blue",
+                "player_name": f"P{i}", "character_name": champion, "player_id": f"p{i}"}
+               for i, champion in enumerate(("Viego", "Lulu", "Jax", "Jinx", "Azir"))]
+    _csv(repo / "meta" / "rosters.csv", rosters)
+    (repo / "lol" / "feed.zst").touch()
+
+    db = tmp_path / "out.duckdb"
+    con = duckdb.connect(str(db))
+    con.execute("CREATE TABLE preserved(value VARCHAR)")
+    con.execute("INSERT INTO preserved VALUES ('original')")
+    con.close()
+    monkeypatch.setattr(sys, "argv", ["grid_loader", str(repo), "--db", str(db), "--scope", "Alpha", "--no-ddragon"])
+
+    def fail_parse(_path):
+        raise RuntimeError("feed parse failed")
+
+    monkeypatch.setattr(grid_loader, "parse_feed", fail_parse)
+    with pytest.raises(RuntimeError, match="feed parse failed"):
+        grid_loader.main()
+
+    con = duckdb.connect(str(db), read_only=True)
+    assert con.execute("SELECT value FROM preserved").fetchone() == ("original",)
+    con.close()
+    assert list(tmp_path.glob(".out.duckdb.*.tmp")) == []
+
+
+def test_loader_adds_unpicked_data_dragon_champions(tmp_path, monkeypatch):
+    repo, gid = tmp_path / "repo", "g-1"
+    _csv(repo / "lol" / "series.csv", [{"series_id": "S1", "teams": "Alpha vs Beta", "file": "lol/feed.zst"}])
+    _csv(repo / "meta" / "games.csv", [{"title": "lol", "game_id": gid, "series_id": "S1", "game_number": "1",
+                                         "winner_team_id": "1", "session_valid": "True", "team1_id": "1", "team1_name": "Alpha",
+                                         "team1_side": "blue", "team2_id": "2", "team2_name": "Beta"}])
+    _csv(repo / "meta" / "rosters.csv", [{"title": "lol", "participation_status": "active", "game_id": gid,
+                                           "team_id": "1", "side": "blue", "player_name": f"P{i}",
+                                           "character_name": champion, "player_id": f"p{i}"}
+                                          for i, champion in enumerate(("Viego", "Lulu", "Jax", "Jinx", "Azir"))])
+
+    ddragon = {
+        "UnpickedMarksman": (90, 10, 0, 2, 8, "ADC"),
+        "UnpickedSupport": (0, 95, 5, 3, 8, "Support"),
+    }
+    monkeypatch.setattr(grid_loader, "fetch_meta", lambda: ddragon)
+    db = tmp_path / "out.duckdb"
+    monkeypatch.setattr(sys, "argv", ["grid_loader", str(repo), "--db", str(db), "--scope", "Alpha"])
+    grid_loader.main()
+
+    con = duckdb.connect(str(db), read_only=True)
+    champions = dict(con.execute("SELECT id, role FROM champions").fetchall())
+    assert set(champions) == {"Viego", "Lulu", "Jax", "Jinx", "Azir", *ddragon}
+    assert champions["UnpickedMarksman"] == "ADC"
+    assert champions["UnpickedSupport"] == "Support"
+    con.close()

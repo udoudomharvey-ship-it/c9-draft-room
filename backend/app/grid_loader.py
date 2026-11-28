@@ -5,7 +5,7 @@ The data and the resulting DB stay OUTSIDE the project repo: the hackathon licen
   python -m app.grid_loader ~/stl-hackathon-2026-grid-starter                # build ~/c9-data/grid.duckdb
 Scope: --scope "Cloud9,LYON" (team-name substrings) or "all". Feeds give KDA, bans and objective data;
 rosters/games CSVs alone give picks, sides, win rates and pools for every team."""
-import argparse, csv, json, os, re
+import argparse, csv, json, os, re, tempfile
 from collections import Counter, defaultdict
 from itertools import permutations
 from pathlib import Path
@@ -95,36 +95,7 @@ def parse_feed(path):
     return stats, bans, sides, objs
 
 
-def main():
-    ap = argparse.ArgumentParser()
-    ap.add_argument("repo")
-    ap.add_argument("--db", default=os.environ.get("C9_DB", str(DEFAULT_DB)))
-    ap.add_argument("--scope", default="Cloud9")
-    ap.add_argument("--list-files", action="store_true")
-    ap.add_argument("--no-ddragon", action="store_true", help="skip the Data Dragon metadata download")
-    a = ap.parse_args()
-    R = Path(a.repo).expanduser()
-    series = list(csv.DictReader(open(R / "lol" / "series.csv", encoding="utf-8")))
-    keys = [k.strip().lower() for k in a.scope.split(",")]
-    want = [r for r in series if a.scope == "all" or any(k in r["teams"].lower() for k in keys)]
-    if a.list_files:
-        for r in want:
-            print("/" + r["file"])
-        return
-
-    games = {r["game_id"]: r for r in csv.DictReader(open(R / "meta" / "games.csv", encoding="utf-8"))
-             if r["title"] == "lol" and r["winner_team_id"] and r["session_valid"] == "True"}
-    names = {}
-    for g in games.values():
-        names[g["team1_id"]], names[g["team2_id"]] = g["team1_name"], g["team2_name"]
-    ros = defaultdict(list)
-    for r in csv.DictReader(open(R / "meta" / "rosters.csv", encoding="utf-8")):
-        if r["title"] == "lol" and r["participation_status"] == "active" and r["game_id"] in games:
-            ros[(r["game_id"], r["team_id"])].append(r)
-
-    Path(a.db).parent.mkdir(parents=True, exist_ok=True)
-    Path(a.db).unlink(missing_ok=True)
-    con = duckdb.connect(a.db)
+def _populate_database(con, R, want, games, names, ros, a):
     con.execute("CREATE TABLE games(game_id VARCHAR, series_id VARCHAR, game_no INT, blue VARCHAR, red VARCHAR, winner VARCHAR)")
     con.execute("CREATE TABLE picks(game_id VARCHAR, team VARCHAR, side VARCHAR, player VARCHAR, champion VARCHAR, role VARCHAR, smite BOOLEAN, kills INT, deaths INT, assists INT, win BOOLEAN, pid VARCHAR)")
     con.execute("CREATE TABLE bans(game_id VARCHAR, team VARCHAR, side VARCHAR, champion VARCHAR)")
@@ -155,11 +126,19 @@ def main():
     con.executemany("INSERT INTO picks VALUES (?,?,?,?,?,?,?,?,?,?,?,?)", prow)
     meta = {} if a.no_ddragon else fetch_meta()
     crow, missing = [], 0
-    for c, rc in roles_by_champ.items():
-        vals = CHAMPS[c][1:] if c in CHAMPS else meta.get(c)
-        if vals is None:
-            missing, vals = missing + 1, (0, 0, 0, 0, 0)
-        crow.append((c, c, rc.most_common(1)[0][0], *vals))
+    for c in sorted(set(roles_by_champ) | set(meta)):
+        champion_meta = meta.get(c)
+        if c in CHAMPS:
+            vals = CHAMPS[c][1:]
+            role = roles_by_champ[c].most_common(1)[0][0] if c in roles_by_champ else champion_meta[5]
+        elif champion_meta:
+            vals = champion_meta[:5]
+            role = roles_by_champ[c].most_common(1)[0][0] if c in roles_by_champ else champion_meta[5]
+        else:
+            role = roles_by_champ[c].most_common(1)[0][0]
+            vals = (0, 0, 0, 0, 0)
+            missing += 1
+        crow.append((c, c, role, *vals))
     con.executemany("INSERT INTO champions VALUES (?,?,?,?,?,?,?,?)", crow)
 
     n_feed = n_stats = n_bans = n_macro = 0
@@ -203,7 +182,50 @@ def main():
     print(f"feeds parsed={n_feed} player-stat rows={n_stats} bans={n_bans} macro rows={n_macro} "
           f"objective positions={sum(sum(c.values()) for c in heat.values())}")
     print(f"champions={len(crow)} without damage metadata={missing}")
-    con.close()
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("repo")
+    ap.add_argument("--db", default=os.environ.get("C9_DB", str(DEFAULT_DB)))
+    ap.add_argument("--scope", default="Cloud9")
+    ap.add_argument("--list-files", action="store_true")
+    ap.add_argument("--no-ddragon", action="store_true", help="skip the Data Dragon metadata download")
+    a = ap.parse_args()
+    R = Path(a.repo).expanduser()
+    series = list(csv.DictReader(open(R / "lol" / "series.csv", encoding="utf-8")))
+    keys = [k.strip().lower() for k in a.scope.split(",")]
+    want = [r for r in series if a.scope == "all" or any(k in r["teams"].lower() for k in keys)]
+    if a.list_files:
+        for r in want:
+            print("/" + r["file"])
+        return
+
+    games = {r["game_id"]: r for r in csv.DictReader(open(R / "meta" / "games.csv", encoding="utf-8"))
+             if r["title"] == "lol" and r["winner_team_id"] and r["session_valid"] == "True"}
+    names = {}
+    for g in games.values():
+        names[g["team1_id"]], names[g["team2_id"]] = g["team1_name"], g["team2_name"]
+    ros = defaultdict(list)
+    for r in csv.DictReader(open(R / "meta" / "rosters.csv", encoding="utf-8")):
+        if r["title"] == "lol" and r["participation_status"] == "active" and r["game_id"] in games:
+            ros[(r["game_id"], r["team_id"])].append(r)
+
+    target_db = Path(a.db)
+    target_db.parent.mkdir(parents=True, exist_ok=True)
+    fd, temp_db = tempfile.mkstemp(prefix=f".{target_db.name}.", suffix=".tmp", dir=target_db.parent)
+    try:
+        os.close(fd)
+        Path(temp_db).unlink()
+        con = duckdb.connect(temp_db)
+        try:
+            _populate_database(con, R, want, games, names, ros, a)
+        finally:
+            con.close()
+        os.replace(temp_db, target_db)
+    except BaseException:
+        Path(temp_db).unlink(missing_ok=True)
+        raise
 
 
 if __name__ == "__main__":

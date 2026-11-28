@@ -1,46 +1,110 @@
 #!/usr/bin/env bash
-# Stops the heavy things THIS project starts. Preview by default; nothing is touched without --go.
-#   ./c9-free.sh            preview what would be stopped
-#   ./c9-free.sh --go       ask nicely (SIGTERM), then docker compose down
-#   ./c9-free.sh --go --force   also SIGKILL anything that ignores SIGTERM
-# Only your own processes matching the patterns below are touched. Nothing else is killed.
-ME="${USER:-$(id -un)}"
-GO=0; FORCE=0
-for a in "$@"; do case "$a" in --go) GO=1;; --force) FORCE=1;; *) echo "unknown option: $a"; exit 1;; esac; done
-
-PATTERNS=( '[p]ycharm' '[w]ebstorm' '[j]etbrains' '[n]ext dev' '[n]ext-server' '[u]vicorn' '[v]itest' )
-
-echo "Matching processes (owner: $ME):"
-FOUND=0
-for p in "${PATTERNS[@]}"; do
-  if pgrep -u "$ME" -af "$p" >/dev/null; then pgrep -u "$ME" -af "$p" | cut -c1-110; FOUND=1; fi
+# Stops this project's app processes. Preview by default; nothing is touched without --go.
+#   ./c9-free.sh                 preview what would be stopped
+#   ./c9-free.sh --go            send SIGTERM, then docker compose down
+#   ./c9-free.sh --go --force    also SIGKILL matching processes still running
+#   ./c9-free.sh --go --ides     also stop IDE processes (explicit opt-in)
+ME=$(id -un)
+MY_UID=$(id -u)
+GO=0; FORCE=0; IDES=0
+for a in "$@"; do
+  case "$a" in
+    --go) GO=1;;
+    --force) FORCE=1;;
+    --ides) IDES=1;;
+    *) echo "unknown option: $a"; exit 1;;
+  esac
 done
-[ $FOUND -eq 0 ] && echo "  (none)"
 
 COMPOSE_DIR="$HOME/c9"
+PROJECT_DIR=$(readlink -e -- "$COMPOSE_DIR" 2>/dev/null || true)
+PIDS=(); PROCESS_TYPES=(); PROCESS_COMMANDS=()
+
+collect_processes() {
+  PIDS=(); PROCESS_TYPES=(); PROCESS_COMMANDS=()
+  for proc in /proc/[0-9]*; do
+    pid=${proc##*/}
+    uid=$(stat -c %u "$proc" 2>/dev/null) || continue
+    [ "$uid" = "$MY_UID" ] || continue
+    mapfile -d '' -t args < "$proc/cmdline" 2>/dev/null || continue
+    ((${#args[@]})) || continue
+
+    process_type=
+    for arg in "${args[@]}"; do
+      base=${arg##*/}
+      case "$base" in
+        next|next-server) process_type=next; break;;
+        uvicorn) process_type=uvicorn; break;;
+        vitest|vitest.*) process_type=vitest; break;;
+      esac
+    done
+
+    if [ -n "$process_type" ]; then
+      [ -n "$PROJECT_DIR" ] || continue
+      cwd=$(readlink -e -- "$proc/cwd" 2>/dev/null) || continue
+      [[ "$cwd" == "$PROJECT_DIR" || "$cwd" == "$PROJECT_DIR/"* ]] || continue
+    elif [ "$IDES" -eq 1 ]; then
+      command_text=$(printf '%s ' "${args[@]}")
+      command_lower=${command_text,,}
+      case "$command_lower" in
+        *pycharm*|*webstorm*|*jetbrains*) process_type=IDE;;
+      esac
+      [ -n "$process_type" ] || continue
+    else
+      continue
+    fi
+
+    printf -v command_text '%q ' "${args[@]}"
+    PIDS+=("$pid")
+    PROCESS_TYPES+=("$process_type")
+    PROCESS_COMMANDS+=("${command_text% }")
+  done
+}
+
+show_processes() {
+  if ((${#PIDS[@]} == 0)); then
+    echo "  (none)"
+    return
+  fi
+  for i in "${!PIDS[@]}"; do
+    printf '  PID %s [%s] %s\n' "${PIDS[i]}" "${PROCESS_TYPES[i]}" "${PROCESS_COMMANDS[i]}"
+  done
+}
+
+collect_processes
+echo "Processes that would be stopped (owner: $ME):"
+show_processes
+
 if command -v docker >/dev/null 2>&1 && [ -f "$COMPOSE_DIR/docker-compose.yml" ]; then
-  echo; echo "Docker compose project: $COMPOSE_DIR"; (cd "$COMPOSE_DIR" && docker compose ps 2>/dev/null)
+  echo; echo "Docker Compose containers that would be removed by down ($COMPOSE_DIR):"
+  (cd "$COMPOSE_DIR" && docker compose ps --all 2>/dev/null) || true
 fi
 
-if [ $GO -eq 0 ]; then
-  echo; echo "Preview only. Save your work in the IDEs, then run: ./c9-free.sh --go"; exit 0
+if [ "$GO" -eq 0 ]; then
+  echo; echo "Preview only. Run ./c9-free.sh --go to stop the listed processes and Compose project."
+  exit 0
 fi
 
-echo; echo "Stopping (SIGTERM)..."
-for p in "${PATTERNS[@]}"; do pkill -TERM -u "$ME" -f "$p" 2>/dev/null; done
+echo; echo "Stopping matching processes (SIGTERM)..."
+collect_processes
+for pid in "${PIDS[@]}"; do kill -TERM "$pid" 2>/dev/null || true; done
 if command -v docker >/dev/null 2>&1 && [ -f "$COMPOSE_DIR/docker-compose.yml" ]; then
   (cd "$COMPOSE_DIR" && docker compose down 2>/dev/null)
 fi
 sleep 6
 
-LEFT=0
-for p in "${PATTERNS[@]}"; do
-  if pgrep -u "$ME" -f "$p" >/dev/null; then
-    LEFT=1
-    if [ $FORCE -eq 1 ]; then pkill -KILL -u "$ME" -f "$p"; echo "  force-killed: $p"; else echo "  still running: $p"; fi
+collect_processes
+if ((${#PIDS[@]})); then
+  if [ "$FORCE" -eq 1 ]; then
+    for i in "${!PIDS[@]}"; do
+      kill -KILL "${PIDS[i]}" 2>/dev/null || true
+      echo "  force-killed PID ${PIDS[i]} [${PROCESS_TYPES[i]}]"
+    done
+  else
+    echo "Still running (re-run with --go --force only if you are sure):"
+    show_processes
   fi
-done
-[ $LEFT -eq 1 ] && [ $FORCE -eq 0 ] && echo "Some processes ignored the request. Re-run with --go --force if you are sure."
+fi
 
 echo; free -h | head -2
 echo; echo "Optional manual cleanup (these delete data, so run only if you want to):"

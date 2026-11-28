@@ -9,7 +9,8 @@ from .champs import CHAMPS
 from .db import get_con
 
 app = FastAPI(title="C9 Macro Scouting & Fearless Draft")
-app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
+app.add_middleware(CORSMiddleware, allow_origins=["http://localhost:3000", "http://localhost:3001", "http://127.0.0.1:3000"],
+                   allow_methods=["*"], allow_headers=["*"])
 
 
 @lru_cache(maxsize=1)

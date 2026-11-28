@@ -143,11 +143,25 @@ export default function Page() {
     fetch("https://ddragon.leagueoflegends.com/api/versions.json").then((r) => r.json()).then((v: string[]) => setVer(v[0])).catch(() => {});
     Promise.all([getChamps(), getTeams()]).then(([c, t]) => { const o = t.filter((x) => x !== "C9" && !x.includes("Cloud9")); setChamps(c); setTeams(o); setOpp((cur) => (o.includes(cur) ? cur : o[0] ?? "")); }).catch((e: Error) => setLoadErr(e.message));
   }, []);
-  useEffect(() => { if (!opp) return; getScout(opp).then(setScout).catch((e: Error) => setLoadErr(e.message)); }, [opp]);
-  useEffect(() => { if (!opp) return; getHowToWin(opp, draft.locked).then(setCallouts).catch(() => setCallouts([])); }, [opp, draft.locked]);
   useEffect(() => {
+    if (!opp) return;
+    let cancelled = false;
+    getScout(opp).then((result) => { if (!cancelled) setScout(result); })
+      .catch((e: Error) => { if (!cancelled) setLoadErr(e.message); });
+    return () => { cancelled = true; };
+  }, [opp]);
+  useEffect(() => {
+    if (!opp) return;
+    let cancelled = false;
+    getHowToWin(opp, draft.locked).then((result) => { if (!cancelled) setCallouts(result); })
+      .catch(() => { if (!cancelled) setCallouts([]); });
+    return () => { cancelled = true; };
+  }, [opp, draft.locked]);
+  useEffect(() => {
+    let cancelled = false;
     Promise.all([analyze(draft.picks.blue, draft.picks.red), analyze(draft.picks.red, draft.picks.blue)])
-      .then(([b, r]) => setAna({ blue: b, red: r })).catch(() => {});
+      .then(([b, r]) => { if (!cancelled) setAna({ blue: b, red: r }); }).catch(() => {});
+    return () => { cancelled = true; };
   }, [draft.picks]);
 
   if (loadErr) return <main className="p-8 text-rose">The API isn’t reachable ({loadErr}). Start the backend on port 8000, then reload.</main>;
