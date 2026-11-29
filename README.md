@@ -41,3 +41,8 @@ The hackathon licence forbids committing the data or anything built from it. Kee
 
 ## Layout
 `backend/app/{db,grid_loader,ddragon,scouting,analysis,roles,main}.py`, `frontend/lib/draft.ts` (pure state machine), `frontend/lib/store.ts` (Zustand), `frontend/app/page.tsx`.
+
+## Legal
+This project isn’t endorsed by Riot Games and doesn’t reflect the views or opinions of Riot Games or anyone officially involved in producing or managing Riot Games properties. Riot Games, and all associated properties are trademarks or registered trademarks of Riot Games, Inc.
+
+Code is MIT licensed (see LICENSE). GRID match data is licensed separately and is not part of this repository.
