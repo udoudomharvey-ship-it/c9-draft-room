@@ -1,8 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { PHASES, applyAction, finishGame, initDraft, isDraftComplete, isSeriesOver, viablePool, DraftState } from "./draft";
 
-const CH = Array.from({ length: 60 }, (_, i) => `C${i}`);
+const CH = Array.from({ length: 100 }, (_, i) => `C${i}`);
 const fullDraft = (s: DraftState, from = 0): DraftState => PHASES.reduce((acc, _, i) => applyAction(acc, CH[from + i]), s);
+const finishForTeam = (s: DraftState, winner: "A" | "B", from: number): DraftState => {
+  const complete = fullDraft(s, from);
+  return finishGame(complete, complete.blueTeam === winner ? "blue" : "red");
+};
 
 describe("fearless draft", () => {
   it("has 20 steps starting with a blue ban", () => {
@@ -34,6 +38,33 @@ describe("fearless draft", () => {
     expect(s.wins).toEqual({ A: 2, B: 0 });
     expect(isSeriesOver(s)).toBe(true);
     expect(() => applyAction(s, "C59")).toThrow();
+  });
+  it("ends a Bo5 after team A earns its third win in a 3-1 series", () => {
+    let s = initDraft("Bo5");
+    s = finishForTeam(s, "A", 0);
+    s = finishForTeam(s, "B", 20);
+    s = finishForTeam(s, "A", 40);
+    expect(isSeriesOver(s)).toBe(false);
+
+    s = finishForTeam(s, "A", 60);
+
+    expect(s.wins).toEqual({ A: 3, B: 1 });
+    expect(s.history).toHaveLength(4);
+    expect(isSeriesOver(s)).toBe(true);
+    expect(() => applyAction(s, "C99")).toThrow(/series is over/i);
+  });
+  it("locks ten unique picks per Bo5 game and alternates blue team", () => {
+    let s = initDraft("Bo5");
+    const winners: ("A" | "B")[] = ["A", "B", "A", "B", "A"];
+
+    winners.forEach((winner, i) => {
+      expect(s.blueTeam).toBe(i % 2 === 0 ? "A" : "B");
+      s = finishForTeam(s, winner, i * PHASES.length);
+      expect(s.locked).toHaveLength((i + 1) * 10);
+      expect(new Set(s.locked).size).toBe(s.locked.length);
+    });
+
+    expect(s.history.map((game) => game.blueTeam)).toEqual(["A", "B", "A", "B", "A"]);
   });
   it("shrinks viable pools", () => {
     const s = applyAction(initDraft(), "C0");

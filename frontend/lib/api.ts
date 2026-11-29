@@ -7,6 +7,10 @@ export interface Scout {
   macro: { games: number; jungle_routes: { route: string; count: number }[]; voidgrub_priority: number; dragon_priority: number; ward_heatmap: { x: number; y: number; n: number }[] };
 }
 export interface Callout { severity: "critical" | "warning" | "info"; player: string; message: string }
+export interface ForecastPlayer {
+  player: string; role: string; champions: PoolEntry[]; available_games: number; games: number; available_pct: number;
+  risk: "critical" | "high" | "medium" | "low";
+}
 export interface Analysis { profile: Record<"ad" | "ap" | "true" | "engage" | "scaling", number>; win_rate_delta: number; predicted_win_rate: number; warnings: string[]; note: string }
 
 async function j<T>(url: string, init?: RequestInit): Promise<T> {
@@ -18,5 +22,6 @@ export const getTeams = () => j<string[]>("/api/teams");
 export const getChamps = () => j<Champ[]>("/api/champions");
 export const getScout = (t: string) => j<Scout>(`/api/scout/${t}`);
 export const getHowToWin = (t: string, locked: string[]) => j<Callout[]>(`/api/howtowin/${t}?locked=${locked.join(",")}`);
+export const getFearlessForecast = (t: string, locked: string[]) => j<ForecastPlayer[]>(`/api/forecast/${t}?locked=${locked.join(",")}`);
 export const analyze = (picks: string[], enemy: string[]) =>
   j<Analysis>("/api/analyze", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ picks, enemy }) });

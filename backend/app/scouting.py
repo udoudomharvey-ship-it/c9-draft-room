@@ -34,6 +34,34 @@ def player_pools(con: Con, team: str) -> List[Dict[str, Any]]:
     return [best[r] for r in ROLES if r in best]
 
 
+def fearless_forecast(con: Con, team: str, locked: List[str]) -> List[Dict[str, Any]]:
+    locked_champions = set(locked)
+    forecasts = []
+    for player in player_pools(con, team):
+        top_pool = sorted(player["pool"], key=lambda champ: (-champ["games"], champ["champion"]))[:8]
+        available = [champ for champ in top_pool if champ["champion"] not in locked_champions]
+        available_games = sum(champ["games"] for champ in available)
+        available_pct = round(available_games / player["games"] * 100, 1) if player["games"] else 0
+        if not available:
+            risk = "critical"
+        elif available_pct < 40:
+            risk = "high"
+        elif available_pct < 70:
+            risk = "medium"
+        else:
+            risk = "low"
+        forecasts.append({
+            "player": player["player"],
+            "role": player["role"],
+            "champions": available,
+            "available_games": available_games,
+            "games": player["games"],
+            "available_pct": available_pct,
+            "risk": risk,
+        })
+    return forecasts
+
+
 def macro_context(con: Con, team: str) -> Dict[str, Any]:
     routes = con.execute("SELECT first_route, count(*) c FROM macro WHERE team=? GROUP BY 1 ORDER BY c DESC, 1", [team]).fetchall()
     gv, df, n = con.execute("SELECT avg(voidgrub_first::INT), avg(dragon_first::INT), count(*) FROM macro WHERE team=?", [team]).fetchone()

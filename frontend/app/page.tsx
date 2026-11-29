@@ -1,6 +1,6 @@
 "use client";
 import { ReactNode, useEffect, useState } from "react";
-import { Analysis, Callout, Champ, Player, Scout, analyze, getChamps, getHowToWin, getScout, getTeams } from "../lib/api";
+import { Analysis, Callout, Champ, ForecastPlayer, Player, Scout, analyze, getChamps, getFearlessForecast, getHowToWin, getScout, getTeams } from "../lib/api";
 import { DraftState, PHASES, Side, currentStep, isDraftComplete, isSeriesOver, unavailable, viablePool, winsNeeded } from "../lib/draft";
 import { useDraft } from "../lib/store";
 
@@ -135,10 +135,37 @@ export default function Page() {
   const [opp, setOpp] = useState("");
   const [scout, setScout] = useState<Scout | null>(null);
   const [callouts, setCallouts] = useState<Callout[]>([]);
+  const [forecast, setForecast] = useState<ForecastPlayer[] | null>(null);
+  const [forecastError, setForecastError] = useState<string | null>(null);
   const [ana, setAna] = useState<Record<Side, Analysis | null>>({ blue: null, red: null });
   const [role, setRole] = useState("All");
   const [q, setQ] = useState("");
   const [loadErr, setLoadErr] = useState<string | null>(null);
+  const [reportLoading, setReportLoading] = useState(false);
+  const [reportError, setReportError] = useState<string | null>(null);
+
+  const downloadReport = async () => {
+    if (!opp) return;
+    setReportLoading(true);
+    setReportError(null);
+    try {
+      const response = await fetch(`/api/report/${encodeURIComponent(opp)}`);
+      if (!response.ok) throw new Error(`Report download failed (${response.status}).`);
+      const blob = await response.blob();
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `scouting-report-${opp}.md`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(url);
+    } catch (e) {
+      setReportError(e instanceof Error ? e.message : "Unable to download report.");
+    } finally {
+      setReportLoading(false);
+    }
+  };
 
   useEffect(() => {
     fetch("https://ddragon.leagueoflegends.com/api/versions.json").then((r) => r.json()).then((v: string[]) => setVer(v[0])).catch(() => {});
@@ -156,6 +183,16 @@ export default function Page() {
     let cancelled = false;
     getHowToWin(opp, draft.locked).then((result) => { if (!cancelled) setCallouts(result); })
       .catch(() => { if (!cancelled) setCallouts([]); });
+    return () => { cancelled = true; };
+  }, [opp, draft.locked]);
+  useEffect(() => {
+    if (!opp) return;
+    let cancelled = false;
+    setForecast(null);
+    setForecastError(null);
+    getFearlessForecast(opp, draft.locked)
+      .then((result) => { if (!cancelled) setForecast(result); })
+      .catch((e: Error) => { if (!cancelled) { setForecast([]); setForecastError(e.message); } });
     return () => { cancelled = true; };
   }, [opp, draft.locked]);
   useEffect(() => {
@@ -216,10 +253,14 @@ export default function Page() {
             <span className="text-rose">{opp}</span>
           </div>
           <button className="rounded-md border border-white/15 px-3 py-1 hover:bg-white/10" onClick={() => reset()}>Restart series</button>
+          <button className="rounded-md border border-white/15 px-3 py-1 hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-50" onClick={downloadReport} disabled={reportLoading || !opp}>
+            {reportLoading ? "Preparing report…" : "Download report"}
+          </button>
         </div>
       </header>
 
       {error && <p role="alert" className="mt-4 rounded-md border border-rose/40 bg-rose/15 px-3 py-2 text-sm">{error}</p>}
+      {reportError && <p role="alert" className="mt-4 rounded-md border border-rose/40 bg-rose/15 px-3 py-2 text-sm">{reportError}</p>}
 
       <div className="mt-6 grid gap-6 lg:grid-cols-[290px_1fr_290px]">
         {column("blue")}
@@ -267,7 +308,7 @@ export default function Page() {
         {column("red")}
       </div>
 
-      <div className="mt-8 grid gap-4 lg:grid-cols-3">
+      <div className="mt-8 grid gap-4 lg:grid-cols-4">
         <Panel title="How to win" note={`Counter-strategy as ${opp}’s pools shrink`}>
           {callouts.length === 0 ? <div>
               <p className="mb-2 text-sm text-white/50">No locks yet, so deny comfort picks now. After game 1, locks start squeezing their pools.</p>
@@ -275,6 +316,27 @@ export default function Page() {
             </div> :
             <ul className="space-y-2">{callouts.map((c, i) => (
               <li key={i} className={`border-l-2 pl-3 text-sm ${c.severity === "critical" ? "border-rose text-rose" : c.severity === "warning" ? "border-gold text-gold" : "border-white/30 text-white/80"}`}>{c.message}</li>))}</ul>}
+        </Panel>
+
+        <Panel title="Fearless forecast" note="Top-eight champion games still available">
+          {forecastError ? <p className="text-sm text-rose">Forecast unavailable: {forecastError}</p> : forecast === null ? <p className="text-sm text-white/50">Loading forecast…</p> : (
+            <div className="space-y-3">
+              {forecast.map((player) => {
+                const color = player.risk === "critical" ? "bg-rose" : player.risk === "high" ? "bg-gold" : player.risk === "medium" ? "bg-[#F2994A]" : "bg-c9";
+                return (
+                  <div key={player.player} title={player.champions.map((champ) => champ.champion).join(", ")}>
+                    <div className="mb-1 flex justify-between gap-2 text-xs">
+                      <span>{player.role}</span>
+                      <span className="text-white/60">{Math.round(player.available_pct)}% · {player.risk}</span>
+                    </div>
+                    <div className="h-1.5 overflow-hidden rounded-full bg-white/10">
+                      <div className={`h-full rounded-full ${color}`} style={{ width: `${Math.min(100, Math.max(0, player.available_pct))}%` }} />
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
         </Panel>
 
         <Panel title={`${opp} player pools`} note="Champions struck through are gone for this game or locked">

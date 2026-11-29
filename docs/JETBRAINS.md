@@ -7,3 +7,10 @@
 - It also added tests. The backend suite grew from 7 to 16 tests during that pass.
 
 **Other tools.** Claude (Anthropic) was used as a coding assistant for scaffolding and iteration on the application. Junie's review and fixes are visible in the commit history (see the commit "Fix review findings").
+
+**Second Junie pass (feature work).** Junie CLI implemented three features, each with tests and a typecheck run before it reported back:
+- a downloadable Markdown scouting report (backend `/api/report/{team}` plus a header download button);
+- Zustand store tests and Bo5 draft-flow tests (series end, lock growth, side alternation, post-series errors);
+- a Fearless forecast API and panel showing each starter's remaining champion pool and a risk label.
+
+After this pass the backend suite had 23 tests and the frontend suite 13.

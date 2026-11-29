@@ -4,7 +4,8 @@ import duckdb
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
-from . import analysis, scouting
+from fastapi.responses import PlainTextResponse
+from . import analysis, report, scouting
 from .champs import CHAMPS
 from .db import get_con
 
@@ -77,6 +78,21 @@ def scout(team: str):
 @app.get("/api/howtowin/{team}")
 def how_to_win(team: str, locked: str = Query("")):
     return scouting.how_to_win(db(), _team(team), [x for x in locked.split(",") if x])
+
+
+@app.get("/api/forecast/{team}")
+def fearless_forecast(team: str, locked: str = Query("")):
+    return scouting.fearless_forecast(db(), _team(team), [x for x in locked.split(",") if x])
+
+
+@app.get("/api/report/{team}", response_class=PlainTextResponse)
+def scouting_report(team: str):
+    t = _team(team)
+    return PlainTextResponse(
+        report.build_report(db(), t),
+        media_type="text/markdown",
+        headers={"Content-Disposition": f'attachment; filename="scouting-report-{t}.md"'},
+    )
 
 
 @app.post("/api/analyze")
