@@ -12,3 +12,4 @@ What I learned:
 - Keep the repo committed so `git diff` and `git restore` are the safety net, and keep licensed data outside the folder the agent can see.
 - Ask for the tests together with the fix: the backend suite went from 7 to 16 tests in that pass.
 - An agent reviewing code someone else wrote is most useful on the boring edges (failure paths, scope, binding addresses), not on the happy path.
+- Verify the agent's numbers yourself: Junie reported 23 passing backend tests, but my own run showed 20. It had saved three forecast tests in a stray folder that pytest never collected. Running the suite from the project's own test command caught it.

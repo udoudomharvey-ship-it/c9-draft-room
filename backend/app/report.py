@@ -10,7 +10,8 @@ def build_report(con, team: str) -> str:
     lines = [
         f"# {team} Scouting Report",
         "",
-        f"Games sampled: {macro['games']}",
+        f"Games in dataset: {sides['blue']['games'] + sides['red']['games']}",
+        f"Games with feed data (bans, KDA, macro): {macro['games']}",
         "",
         "## Starters",
         "",
@@ -35,7 +36,7 @@ def build_report(con, team: str) -> str:
     opening = f"{routes[0]['route']} ({routes[0]['count']})" if routes else "No data"
     lines.extend([
         "",
-        "## Macro tendencies",
+        f"## Macro tendencies (feed data, {macro['games']} games)",
         "",
         f"- Voidgrub-first: {macro['voidgrub_priority'] * 100:.0f}%",
         f"- Dragon-first: {macro['dragon_priority'] * 100:.0f}%",
