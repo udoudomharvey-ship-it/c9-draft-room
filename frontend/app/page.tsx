@@ -262,50 +262,98 @@ export default function Page() {
       {error && <p role="alert" className="mt-4 rounded-md border border-rose/40 bg-rose/15 px-3 py-2 text-sm">{error}</p>}
       {reportError && <p role="alert" className="mt-4 rounded-md border border-rose/40 bg-rose/15 px-3 py-2 text-sm">{reportError}</p>}
 
-      <div className="mt-6 grid gap-6 lg:grid-cols-[290px_1fr_290px]">
-        {column("blue")}
+      <div className={`mt-6 grid gap-6 ${over ? "" : "lg:grid-cols-[290px_1fr_290px]"}`}>
+        {!over && column("blue")}
 
-        <div className="min-w-0">
+        <div className={`min-w-0 ${over ? "mx-auto w-full max-w-5xl" : ""}`}>
           {scout && <Orrery scout={scout} draft={draft} ver={ver} onPick={act} />}
-          <p className="mt-2 text-center font-display text-3xl">
-            {over ? `Series over: ${draft.wins.A > draft.wins.B ? "C9" : opp} wins` : step ? <><span className={S[step.side].text}>{name(step.side)}</span> {step.type === "ban" ? "bans" : "picks"}</> : "Draft locked in. Who won?"}
-          </p>
-          <div className="mx-auto mt-2 max-w-md">
-            <div className="flex h-3 overflow-hidden rounded-full bg-rose"><div className="bg-c9 transition-all duration-500" style={{ width: `${bluePct}%` }} /></div>
-            <p className="mt-1 text-center text-xs text-white/60">Draft edge: blue {bluePct}% / red {Math.round((100 - bluePct) * 10) / 10}% (estimate from champion data)</p>
-          </div>
+          {!over ? <>
+            <p className="mt-2 text-center font-display text-3xl">
+              {step ? <><span className={S[step.side].text}>{name(step.side)}</span> {step.type === "ban" ? "bans" : "picks"}</> : "Draft locked in. Who won?"}
+            </p>
+            <div className="mx-auto mt-2 max-w-md">
+              <div className="flex h-3 overflow-hidden rounded-full bg-rose"><div className="bg-c9 transition-all duration-500" style={{ width: `${bluePct}%` }} /></div>
+              <p className="mt-1 text-center text-xs text-white/60">Draft edge: blue {bluePct}% / red {Math.round((100 - bluePct) * 10) / 10}% (estimate from champion data)</p>
+            </div>
 
-          {isDraftComplete(draft) && !over && (
-            <div className="mt-4 flex justify-center gap-3">
-              <button onClick={() => finish("blue")} className="rounded-md bg-c9 px-5 py-2 font-display text-xl text-ink">{name("blue")} won</button>
-              <button onClick={() => finish("red")} className="rounded-md bg-rose px-5 py-2 font-display text-xl text-ink">{name("red")} won</button>
-            </div>)}
+            {isDraftComplete(draft) && (
+              <div className="mt-4 flex justify-center gap-3">
+                <button onClick={() => finish("blue")} className="rounded-md bg-c9 px-5 py-2 font-display text-xl text-ink">{name("blue")} won</button>
+                <button onClick={() => finish("red")} className="rounded-md bg-rose px-5 py-2 font-display text-xl text-ink">{name("red")} won</button>
+              </div>)}
 
-          {draft.locked.length > 0 && (
-            <div className="mt-4 rounded-lg border border-gold/40 bg-gold/10 p-3">
-              <p className="mb-2 text-sm text-gold">Fearless vault: {draft.locked.length} champions can’t be picked again this series</p>
-              <div className="flex flex-wrap gap-1">{draft.locked.map((c) => <Icon key={c} id={c} ver={ver} size={30} cls="ring-1 ring-gold/60 grayscale" />)}</div>
-            </div>)}
+            {draft.locked.length > 0 && (
+              <div className="mt-4 rounded-lg border border-gold/40 bg-gold/10 p-3">
+                <p className="mb-2 text-sm text-gold">Fearless vault: {draft.locked.length} champions can’t be picked again this series</p>
+                <div className="flex flex-wrap gap-1">{draft.locked.map((c) => <Icon key={c} id={c} ver={ver} size={30} cls="ring-1 ring-gold/60 grayscale" />)}</div>
+              </div>)}
 
-          <div className="mt-4 flex flex-wrap items-center gap-2">
-            {ROLES.map((r) => <button key={r} onClick={() => setRole(r)} className={`rounded-full px-3 py-1 text-sm ${role === r ? "bg-white text-ink" : "bg-white/10 hover:bg-white/20"}`}>{r}</button>)}
-            <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search champions" className="ml-auto w-40 rounded-md border border-white/15 bg-panel px-2 py-1 text-sm" />
-          </div>
-          <div className="mt-3 grid grid-cols-[repeat(auto-fill,minmax(56px,1fr))] gap-2">
-            {shown.map((c) => {
-              const locked = draft.locked.includes(c.id), off = used.has(c.id);
-              return (
-                <button key={c.id} disabled={off || over} onClick={() => act(c.id)} title={`${c.id} · ${c.role}${locked ? " · locked by Fearless" : ""}`}
-                  className={`relative overflow-hidden rounded-md ring-1 transition ${locked ? "ring-gold/50" : "ring-white/10"} ${off ? "opacity-30 grayscale" : "hover:-translate-y-0.5 hover:ring-2 hover:ring-white"}`}>
-                  <Icon id={c.id} ver={ver} size={56} cls="w-full h-auto" />
-                  {locked && <span className="absolute inset-0 grid place-items-center bg-ink/60 text-gold text-lg">🔒</span>}
-                </button>);
-            })}
-            {shown.length === 0 && <p className="col-span-full text-sm text-white/50">No champions match. Clear the search or pick another role.</p>}
-          </div>
+            <div className="mt-4 flex flex-wrap items-center gap-2">
+              {ROLES.map((r) => <button key={r} onClick={() => setRole(r)} className={`rounded-full px-3 py-1 text-sm ${role === r ? "bg-white text-ink" : "bg-white/10 hover:bg-white/20"}`}>{r}</button>)}
+              <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search champions" className="ml-auto w-40 rounded-md border border-white/15 bg-panel px-2 py-1 text-sm" />
+            </div>
+            <div className="mt-3 grid grid-cols-[repeat(auto-fill,minmax(56px,1fr))] gap-2">
+              {shown.map((c) => {
+                const locked = draft.locked.includes(c.id), off = used.has(c.id);
+                return (
+                  <button key={c.id} disabled={off} onClick={() => act(c.id)} title={`${c.id} · ${c.role}${locked ? " · locked by Fearless" : ""}`}
+                    className={`relative overflow-hidden rounded-md ring-1 transition ${locked ? "ring-gold/50" : "ring-white/10"} ${off ? "opacity-30 grayscale" : "hover:-translate-y-0.5 hover:ring-2 hover:ring-white"}`}>
+                    <Icon id={c.id} ver={ver} size={56} cls="w-full h-auto" />
+                    {locked && <span className="absolute inset-0 grid place-items-center bg-ink/60 text-gold text-lg">🔒</span>}
+                  </button>);
+              })}
+              {shown.length === 0 && <p className="col-span-full text-sm text-white/50">No champions match. Clear the search or pick another role.</p>}
+            </div>
+          </> : <section className="mt-6 rounded-xl border border-gold/40 bg-panel/80 p-5 shadow-lg shadow-black/20 sm:p-7">
+            <div className="flex flex-wrap items-center justify-between gap-4 border-b border-white/10 pb-5">
+              <div>
+                <p className="text-sm font-semibold uppercase tracking-widest text-gold">Series complete</p>
+                <h2 className="mt-1 font-display text-3xl">Final score</h2>
+              </div>
+              <p className="flex items-center gap-3 font-display text-3xl sm:text-4xl">
+                <span className="text-c9">C9</span><span>{draft.wins.A}–{draft.wins.B}</span><span className="text-rose">{opp}</span>
+              </p>
+            </div>
+            <div className="mt-5 space-y-4">
+              {draft.history.map((game) => {
+                const blueTeam = game.blueTeam === "A" ? "C9" : opp;
+                const redTeam = game.blueTeam === "A" ? opp : "C9";
+                const winner = game.winner === "A" ? "C9" : opp;
+                return (
+                  <article key={game.gameNo} className="rounded-lg border border-white/10 bg-ink/50 p-4">
+                    <div className="flex flex-wrap items-baseline justify-between gap-2">
+                      <h3 className="font-display text-2xl">Game {game.gameNo}</h3>
+                      <p className={`text-sm font-semibold ${game.winner === game.blueTeam ? "text-c9" : "text-rose"}`}>Winner: {winner}</p>
+                    </div>
+                    <div className="mt-3 grid gap-4 md:grid-cols-2">
+                      {(["blue", "red"] as Side[]).map((side) => {
+                        const team = side === "blue" ? blueTeam : redTeam;
+                        return (
+                          <section key={side} className="rounded-md bg-panel/70 p-3">
+                            <h4 className={`font-display text-xl ${S[side].text}`}>{team}<span className="ml-2 font-sans text-xs font-normal text-white/50">{side} side</span></h4>
+                            <div className="mt-3">
+                              <p className="mb-1 text-xs uppercase tracking-wide text-white/50">Picks</p>
+                              <div className="flex flex-wrap gap-2">
+                                {game.picks[side].map((champion) => <div key={champion} className="flex items-center gap-1.5 rounded bg-ink/60 pr-2 text-sm"><Icon id={champion} ver={ver} size={36} /><span>{champion}</span></div>)}
+                              </div>
+                            </div>
+                            <div className="mt-3">
+                              <p className="mb-1 text-xs uppercase tracking-wide text-white/50">Bans</p>
+                              <div className="flex flex-wrap gap-2">
+                                {game.bans[side].map((champion) => <div key={champion} className="flex items-center gap-1.5 rounded bg-ink/60 pr-2 text-sm"><Icon id={champion} ver={ver} size={36} cls="grayscale opacity-60" /><span>{champion}</span></div>)}
+                              </div>
+                            </div>
+                          </section>);
+                      })}
+                    </div>
+                  </article>);
+              })}
+            </div>
+            <button onClick={() => reset()} className="mt-6 w-full rounded-md bg-gold px-6 py-3 font-display text-2xl text-ink transition hover:brightness-110 sm:w-auto">Start new series</button>
+          </section>}
         </div>
 
-        {column("red")}
+        {!over && column("red")}
       </div>
 
       <div className="mt-8 grid gap-4 lg:grid-cols-4">
