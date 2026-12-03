@@ -21,6 +21,18 @@ def test_build_report_has_team_starters_and_sections(con):
         assert heading in text
 
 
+def test_build_report_explains_missing_macro_data():
+    con = memory_con()
+    con.execute("DELETE FROM macro WHERE team = ?", ["T1"])
+
+    text = report.build_report(con, "T1")
+
+    assert "No feed data for this team yet, so macro tendencies are unavailable. Picks, sides, win rates and pools are still shown." in text
+    assert "Voidgrub-first:" not in text
+    assert "Dragon-first:" not in text
+    assert "Most common jungle opening:" not in text
+
+
 def test_report_endpoint_returns_markdown_attachment(con, monkeypatch):
     monkeypatch.setattr(main, "db", lambda: con.cursor())
     response = TestClient(main.app).get("/api/report/T1")

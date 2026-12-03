@@ -148,6 +148,8 @@ def _populate_database(con, R, want, games, names, ros, a):
         if not p.exists() or not any(g["series_id"] == s["series_id"] for g in games.values()):
             continue
         n_feed += 1
+        if n_feed % 10 == 0:
+            print(f"  parsed {n_feed}/{len(want)} feeds", flush=True)
         stats, bans, sides, objs = parse_feed(p)
         n_stats += len(stats)
         con.executemany("UPDATE picks SET kills=?, deaths=?, assists=? WHERE game_id=? AND pid=?",
