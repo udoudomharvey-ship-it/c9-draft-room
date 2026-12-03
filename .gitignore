@@ -14,3 +14,7 @@ __pycache__/
 backend/data/
 *.tsbuildinfo
 worker/.wrangler/
+.idea/workspace.xml
+.idea/shelf/
+.idea/dataSources/
+.idea/httpRequests/
