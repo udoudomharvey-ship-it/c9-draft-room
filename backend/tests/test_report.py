@@ -12,12 +12,20 @@ def con():
 
 def test_build_report_has_team_starters_and_sections(con):
     text = report.build_report(con, "T1")
+    dataset_games = con.execute("SELECT count(DISTINCT game_id) FROM picks WHERE team='T1'").fetchone()[0]
+    feed_games = con.execute("SELECT count(*) FROM macro WHERE team='T1'").fetchone()[0]
 
     assert "# T1 Scouting Report" in text
-    assert "Games sampled:" in text
+    assert f"Games in dataset: {dataset_games}" in text
+    assert f"Games with feed data (bans, KDA, macro): {feed_games}" in text
     for role in ("Top", "Jungle", "Mid", "ADC", "Support"):
         assert f"| {role} |" in text
-    for heading in ("## Starters", "## Side tendencies", "## Macro tendencies", "## Deny first"):
+    for heading in (
+        "## Starters",
+        "## Side tendencies",
+        f"## Macro tendencies (feed data, {feed_games} games)",
+        "## Deny first",
+    ):
         assert heading in text
 
 
