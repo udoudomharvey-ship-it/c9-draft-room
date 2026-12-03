@@ -406,18 +406,20 @@ export default function Page() {
 
         {scout && (
           <Panel title="Macro tendencies" note={`${scout.macro.games} games sampled`}>
-            {[["Voidgrubs first", scout.macro.voidgrub_priority], ["Dragon first", scout.macro.dragon_priority]].map(([l, v]) => (
-              <div key={l as string} className="mb-2">
-                <div className="flex justify-between text-xs"><span>{l}</span><span>{Math.round((v as number) * 100)}%</span></div>
-                <div className="h-1.5 rounded-full bg-white/10"><div className="h-full rounded-full bg-gold" style={{ width: `${(v as number) * 100}%` }} /></div>
-              </div>))}
-            <p className="mb-2 mt-3 text-xs text-white/60">Most common jungle opening: <span className="text-white">{scout.macro.jungle_routes[0]?.route}</span></p>
-            <svg viewBox="0 0 192 192" className="w-full max-w-[260px] rounded-md bg-ink" role="img" aria-label="Team positioning around objectives">
-              {scout.macro.ward_heatmap.map((w) => <rect key={`${w.x}${w.y}`} x={w.x * 24} y={w.y * 24} width="23" height="23" rx="3" fill="#1BA7E8" opacity={0.08 + Math.min(w.n / 17, 1) * 0.85} />)}
-              <circle cx="60" cy="60" r="16" fill="none" stroke="#E3B964" strokeDasharray="3 3" /><text x="60" y="64" fontSize="9" textAnchor="middle" fill="#E3B964">Grubs</text>
-              <circle cx="132" cy="132" r="16" fill="none" stroke="#E3B964" strokeDasharray="3 3" /><text x="132" y="136" fontSize="9" textAnchor="middle" fill="#E3B964">Dragon</text>
-            </svg>
-            <p className="mt-1 text-xs text-white/50">Brighter squares show where this team stood when objectives were taken.</p>
+            {scout.macro.games === 0 ? <p className="text-sm text-white/60">No feed data for this team yet, so macro tendencies are unavailable. Picks, sides, win rates and pools are still shown.</p> : <>
+              {[ ["Voidgrubs first", scout.macro.voidgrub_priority], ["Dragon first", scout.macro.dragon_priority] ].map(([l, v]) => (
+                <div key={l as string} className="mb-2">
+                  <div className="flex justify-between text-xs"><span>{l}</span><span>{Math.round((v as number) * 100)}%</span></div>
+                  <div className="h-1.5 rounded-full bg-white/10"><div className="h-full rounded-full bg-gold" style={{ width: `${(v as number) * 100}%` }} /></div>
+                </div>))}
+              <p className="mb-2 mt-3 text-xs text-white/60">Most common jungle opening: <span className="text-white">{scout.macro.jungle_routes[0]?.route}</span></p>
+              <svg viewBox="0 0 192 192" className="w-full max-w-[260px] rounded-md bg-ink" role="img" aria-label="Team positioning around objectives">
+                {scout.macro.ward_heatmap.map((w) => <rect key={`${w.x}${w.y}`} x={w.x * 24} y={w.y * 24} width="23" height="23" rx="3" fill="#1BA7E8" opacity={0.08 + Math.min(w.n / 17, 1) * 0.85} />)}
+                <circle cx="60" cy="60" r="16" fill="none" stroke="#E3B964" strokeDasharray="3 3" /><text x="60" y="64" fontSize="9" textAnchor="middle" fill="#E3B964">Grubs</text>
+                <circle cx="132" cy="132" r="16" fill="none" stroke="#E3B964" strokeDasharray="3 3" /><text x="132" y="136" fontSize="9" textAnchor="middle" fill="#E3B964">Dragon</text>
+              </svg>
+              <p className="mt-1 text-xs text-white/50">Brighter squares show where this team stood when objectives were taken.</p>
+            </>}
           </Panel>)}
       </div>
 

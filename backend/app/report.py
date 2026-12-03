@@ -38,13 +38,16 @@ def build_report(con, team: str) -> str:
         "",
         f"## Macro tendencies (feed data, {macro['games']} games)",
         "",
-        f"- Voidgrub-first: {macro['voidgrub_priority'] * 100:.0f}%",
-        f"- Dragon-first: {macro['dragon_priority'] * 100:.0f}%",
-        f"- Most common jungle opening: {opening}",
-        "",
-        "## Deny first",
-        "",
     ])
+    if macro["games"] == 0:
+        lines.append("No feed data for this team yet, so macro tendencies are unavailable. Picks, sides, win rates and pools are still shown.")
+    else:
+        lines.extend([
+            f"- Voidgrub-first: {macro['voidgrub_priority'] * 100:.0f}%",
+            f"- Dragon-first: {macro['dragon_priority'] * 100:.0f}%",
+            f"- Most common jungle opening: {opening}",
+        ])
+    lines.extend(["", "## Deny first", ""])
     for player in pools:
         champion = player["pool"][0] if player["pool"] else None
         first = f"{champion['champion']} ({champion['games']} games)" if champion else "No champion data"
