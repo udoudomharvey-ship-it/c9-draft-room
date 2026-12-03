@@ -28,6 +28,22 @@ export const currentStep = (s: DraftState): Step | null => (isDraftComplete(s) ?
 export const unavailable = (s: DraftState): Set<string> =>
   new Set([...s.locked, ...s.picks.blue, ...s.picks.red, ...s.bans.blue, ...s.bans.red]);
 
+const seededCatalog = (s: DraftState, catalog: string[]): string[] => {
+  const seedText = JSON.stringify([s.gameNo, s.step, s.blueTeam, s.locked, s.picks, s.bans, catalog]);
+  let seed = 2166136261;
+  for (const char of seedText) seed = Math.imul(seed ^ char.charCodeAt(0), 16777619) >>> 0;
+  const random = () => {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    return seed / 0x100000000;
+  };
+  const order = [...catalog];
+  for (let i = order.length - 1; i > 0; i--) {
+    const j = Math.floor(random() * (i + 1));
+    [order[i], order[j]] = [order[j], order[i]];
+  }
+  return order;
+};
+
 export function applyAction(s: DraftState, champion: string): DraftState {
   if (isSeriesOver(s)) throw new DraftError("Series is over");
   const step = currentStep(s);
@@ -38,6 +54,23 @@ export function applyAction(s: DraftState, champion: string): DraftState {
   return step.type === "ban"
     ? { ...s, step: s.step + 1, bans: { ...s.bans, [side]: [...s.bans[side], champion] } }
     : { ...s, step: s.step + 1, picks: { ...s.picks, [side]: [...s.picks[side], champion] } };
+}
+
+export function autoFill(s: DraftState, catalog: string[], prefer: string[] = []): DraftState {
+  if (isDraftComplete(s) || isSeriesOver(s)) return s;
+
+  const order = seededCatalog(s, catalog);
+  let draft = s;
+  while (!isDraftComplete(draft) && !isSeriesOver(draft)) {
+    const step = currentStep(draft);
+    if (!step) break;
+    const used = unavailable(draft);
+    const preferred = step.type === "ban" ? prefer.find((champion) => !used.has(champion)) : undefined;
+    const champion = preferred ?? order.find((candidate) => !used.has(candidate));
+    if (champion === undefined) throw new DraftError("Champion catalog is exhausted");
+    draft = applyAction(draft, champion);
+  }
+  return draft;
 }
 
 /** Records the result; every champion PICKED (not banned) by either team becomes locked for later games. */

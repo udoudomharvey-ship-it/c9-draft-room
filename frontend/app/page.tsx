@@ -128,8 +128,9 @@ function Orrery({ scout, draft, ver, onPick }: { scout: Scout; draft: DraftState
 }
 
 export default function Page() {
-  const { draft, error, act, finish, reset } = useDraft();
+  const { draft, error, act, autoFill, finish, reset } = useDraft();
   const [ver, setVer] = useState(FALLBACK_VER);
+  const [demo, setDemo] = useState(false);
   const [champs, setChamps] = useState<Champ[]>([]);
   const [teams, setTeams] = useState<string[]>([]);
   const [opp, setOpp] = useState("");
@@ -167,6 +168,9 @@ export default function Page() {
     }
   };
 
+  useEffect(() => {
+    setDemo(new URLSearchParams(window.location.search).get("demo") === "1");
+  }, []);
   useEffect(() => {
     fetch("https://ddragon.leagueoflegends.com/api/versions.json").then((r) => r.json()).then((v: string[]) => setVer(v[0])).catch(() => {});
     Promise.all([getChamps(), getTeams()]).then(([c, t]) => { const o = t.filter((x) => x !== "C9" && !x.includes("Cloud9")); setChamps(c); setTeams(o); setOpp((cur) => (o.includes(cur) ? cur : o[0] ?? "")); }).catch((e: Error) => setLoadErr(e.message));
@@ -211,6 +215,9 @@ export default function Page() {
   const bluePct = ana.blue?.predicted_win_rate ?? 50;
   const shown = champs.filter((c) => (role === "All" || c.role === role) && c.id.toLowerCase().includes(q.toLowerCase()));
   const over = isSeriesOver(draft);
+  const catalog = champs.map((champ) => champ.id);
+  const prefer = scout?.pools.map((player) => player.pool.slice().sort((a, b) => b.games - a.games)[0]?.champion)
+    .filter((champion): champion is string => champion !== undefined) ?? [];
 
   const column = (side: Side) => (
     <div className={side === "red" ? "lg:text-right" : ""}>
@@ -253,6 +260,7 @@ export default function Page() {
             <span className="text-rose">{opp}</span>
           </div>
           <button className="rounded-md border border-white/15 px-3 py-1 hover:bg-white/10" onClick={() => reset()}>Restart series</button>
+          {demo && !isDraftComplete(draft) && !over && <button className="rounded-md border border-white/15 px-3 py-1 text-white/70 hover:bg-white/10" onClick={() => autoFill(catalog, prefer)}>Auto-fill draft (demo)</button>}
           <button className="rounded-md border border-white/15 px-3 py-1 hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-50" onClick={downloadReport} disabled={reportLoading || !opp}>
             {reportLoading ? "Preparing report…" : "Download report"}
           </button>

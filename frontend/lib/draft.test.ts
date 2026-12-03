@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { PHASES, applyAction, finishGame, initDraft, isDraftComplete, isSeriesOver, viablePool, DraftState } from "./draft";
+import { DraftError, DraftState, PHASES, applyAction, autoFill, finishGame, initDraft, isDraftComplete, isSeriesOver, viablePool } from "./draft";
 
 const CH = Array.from({ length: 100 }, (_, i) => `C${i}`);
 const fullDraft = (s: DraftState, from = 0): DraftState => PHASES.reduce((acc, _, i) => applyAction(acc, CH[from + i]), s);
@@ -17,6 +17,52 @@ describe("fearless draft", () => {
   it("rejects duplicates within a game", () => {
     const s = applyAction(initDraft(), "C0");
     expect(() => applyAction(s, "C0")).toThrow();
+  });
+  it("auto-fills a fresh draft with ten picks, ten bans, and no duplicates", () => {
+    const first = autoFill(initDraft(), CH);
+    const second = autoFill(initDraft(), CH);
+    const champions = [...first.picks.blue, ...first.picks.red, ...first.bans.blue, ...first.bans.red];
+
+    expect(isDraftComplete(first)).toBe(true);
+    expect(first.picks.blue.length + first.picks.red.length).toBe(10);
+    expect(first.bans.blue.length + first.bans.red.length).toBe(10);
+    expect(new Set(champions).size).toBe(20);
+    expect(second).toEqual(first);
+  });
+  it("respects fearless locks when auto-filling game two", () => {
+    const firstGame = autoFill(initDraft(), CH);
+    const secondGame = autoFill(finishGame(firstGame, "blue"), CH);
+    const champions = [...secondGame.picks.blue, ...secondGame.picks.red, ...secondGame.bans.blue, ...secondGame.bans.red];
+
+    expect(isDraftComplete(secondGame)).toBe(true);
+    expect(champions.some((champion) => firstGame.locked.includes(champion))).toBe(false);
+    expect(new Set(champions).size).toBe(20);
+  });
+  it("continues auto-filling from a half-finished draft", () => {
+    const partial = applyAction(initDraft(), "C0");
+    const complete = autoFill(partial, CH);
+    const champions = [...complete.picks.blue, ...complete.picks.red, ...complete.bans.blue, ...complete.bans.red];
+
+    expect(isDraftComplete(complete)).toBe(true);
+    expect(champions).toContain("C0");
+    expect(new Set(champions).size).toBe(20);
+  });
+  it("uses the first available preferred champion for a ban", () => {
+    const partial = applyAction(initDraft(), "C0");
+
+    expect(autoFill(partial, CH, ["C0", "C1"]).bans.red[0]).toBe("C1");
+  });
+  it("is a no-op when the draft is complete or the series is over", () => {
+    const complete = autoFill(initDraft(), CH);
+    let over = finishGame(complete, "blue");
+    over = finishGame(autoFill(over, CH), "red");
+
+    expect(autoFill(complete, CH)).toBe(complete);
+    expect(isSeriesOver(over)).toBe(true);
+    expect(autoFill(over, CH)).toBe(over);
+  });
+  it("throws a DraftError when the catalog runs out", () => {
+    expect(() => autoFill(initDraft(), ["C0"])).toThrow(DraftError);
   });
   it("cannot finish before the draft completes", () => {
     expect(() => finishGame(initDraft(), "blue")).toThrow();
