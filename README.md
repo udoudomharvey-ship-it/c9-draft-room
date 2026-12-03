@@ -46,3 +46,6 @@ The hackathon licence forbids committing the data or anything built from it. Kee
 This project isn’t endorsed by Riot Games and doesn’t reflect the views or opinions of Riot Games or anyone officially involved in producing or managing Riot Games properties. Riot Games, and all associated properties are trademarks or registered trademarks of Riot Games, Inc.
 
 Code is MIT licensed (see LICENSE). GRID match data is licensed separately and is not part of this repository.
+
+## Demo helper
+Open the app with `?demo=1` (for example `http://localhost:3000/?demo=1`) to show an "Auto-fill draft (demo)" button that completes the current draft with legal picks, so a full Bo3 can be walked through quickly. It is hidden by default.
