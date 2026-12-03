@@ -14,3 +14,5 @@
 - a Fearless forecast API and panel showing each starter's remaining champion pool and a risk label.
 
 After this pass the backend suite had 23 tests and the frontend suite 13.
+
+**Third Junie pass.** Junie CLI added an honest empty state for teams without parsed feed data (UI panel and report text, with a test) and a progress line in the data loader. After this pass the backend suite had 24 tests and the frontend suite 13.
