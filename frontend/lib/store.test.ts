@@ -22,6 +22,20 @@ describe("draft store", () => {
     expect(useDraft.getState().error).toMatch(/fearless-locked/);
   });
 
+  it("auto-fills the draft and reports catalog exhaustion", () => {
+    const catalog = Array.from({ length: 20 }, (_, i) => `C${i}`);
+    useDraft.getState().autoFill(catalog);
+    expect(useDraft.getState().draft.step).toBe(20);
+    expect(useDraft.getState().error).toBeNull();
+
+    useDraft.getState().reset();
+    const draft = useDraft.getState().draft;
+    useDraft.getState().autoFill(["C0"]);
+
+    expect(useDraft.getState().draft).toBe(draft);
+    expect(useDraft.getState().error).toMatch(/catalog/i);
+  });
+
   it("sets an error when finishing before the draft is complete", () => {
     const draft = useDraft.getState().draft;
 
