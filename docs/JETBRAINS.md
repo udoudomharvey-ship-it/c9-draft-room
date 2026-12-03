@@ -16,3 +16,5 @@
 After this pass the backend suite had 23 tests and the frontend suite 13.
 
 **Third Junie pass.** Junie CLI added an honest empty state for teams without parsed feed data (UI panel and report text, with a test) and a progress line in the data loader. After this pass the backend suite had 24 tests and the frontend suite 13.
+
+**Fourth Junie pass.** Junie CLI added the series summary screen and a demo-only auto-fill helper (`?demo=1`), a pure, seeded and unit-tested function that completes a legal draft while respecting Fearless locks. The frontend suite grew from 13 to 20 tests.
